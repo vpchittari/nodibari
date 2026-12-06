@@ -1,0 +1,354 @@
+{
+ "kn_hari": {
+  "w": 72,
+  "h": 94
+ },
+ "kn_villager": {
+  "w": 75,
+  "h": 88
+ },
+ "kn_hen": {
+  "w": 58,
+  "h": 60
+ },
+ "kn_chick": {
+  "w": 35,
+  "h": 38
+ },
+ "kn_jackal": {
+  "w": 34,
+  "h": 60
+ },
+ "kn_monkey": {
+  "w": 40,
+  "h": 56
+ },
+ "kn_cow": {
+  "w": 48,
+  "h": 70
+ },
+ "kn_fence_broken": {
+  "w": 70,
+  "h": 39
+ },
+ "kn_fence": {
+  "w": 70,
+  "h": 30
+ },
+ "kn_gate": {
+  "w": 70,
+  "h": 30
+ },
+ "kn_gate_v": {
+  "w": 24,
+  "h": 89
+ },
+ "kn_bridge": {
+  "w": 56,
+  "h": 69
+ },
+ "kn_bridge_v": {
+  "w": 70,
+  "h": 58
+ },
+ "kn_bridge_broken": {
+  "w": 55,
+  "h": 62
+ },
+ "kn_bridge_broken_v": {
+  "w": 60,
+  "h": 58
+ },
+ "kn_fallen_tree": {
+  "w": 84,
+  "h": 65
+ },
+ "kn_arch": {
+  "w": 76,
+  "h": 61
+ },
+ "kn_sheaf": {
+  "w": 62,
+  "h": 84
+ },
+ "kn_paddy": {
+  "w": 60,
+  "h": 68
+ },
+ "kn_pumpkin_patch": {
+  "w": 60,
+  "h": 62
+ },
+ "kn_palm": {
+  "w": 121,
+  "h": 200
+ },
+ "kn_palm_bend": {
+  "w": 101,
+  "h": 180
+ },
+ "kn_tree_round": {
+  "w": 74,
+  "h": 180
+ },
+ "kn_tree_oak": {
+  "w": 76,
+  "h": 160
+ },
+ "kn_bamboo_wall": {
+  "w": 70,
+  "h": 104
+ },
+ "kn_cane_wall": {
+  "w": 70,
+  "h": 107
+ },
+ "kn_sweetpotato_sack": {
+  "w": 54,
+  "h": 85
+ },
+ "kn_veg_crate": {
+  "w": 56,
+  "h": 91
+ },
+ "kn_tool_box": {
+  "w": 56,
+  "h": 61
+ },
+ "kn_rice_pot": {
+  "w": 45,
+  "h": 60
+ },
+ "kn_lantern_chest": {
+  "w": 52,
+  "h": 83
+ },
+ "kn_grass": {
+  "w": 58,
+  "h": 74
+ },
+ "kn_bush": {
+  "w": 60,
+  "h": 72
+ },
+ "kn_rock": {
+  "w": 54,
+  "h": 60
+ },
+ "kn_stone": {
+  "w": 60,
+  "h": 84
+ },
+ "kn_stump": {
+  "w": 50,
+  "h": 71
+ },
+ "kn_log": {
+  "w": 66,
+  "h": 48
+ },
+ "kn_mushrooms": {
+  "w": 48,
+  "h": 68
+ },
+ "kn_planks": {
+  "w": 60,
+  "h": 55
+ },
+ "kn_cart": {
+  "w": 125,
+  "h": 104
+ },
+ "kn_old_box": {
+  "w": 48,
+  "h": 67
+ },
+ "kn_rubbish": {
+  "w": 60,
+  "h": 53
+ },
+ "kn_fert_sack": {
+  "w": 44,
+  "h": 110
+ },
+ "kn_bale": {
+  "w": 60,
+  "h": 55
+ },
+ "kn_pit": {
+  "w": 64,
+  "h": 63
+ },
+ "kn_signpost_broken": {
+  "w": 56,
+  "h": 52
+ },
+ "kn_signpost": {
+  "w": 50,
+  "h": 84
+ },
+ "kn_barrel": {
+  "w": 35,
+  "h": 62
+ },
+ "kn_barrel_full": {
+  "w": 38,
+  "h": 72
+ },
+ "kn_pumpkin_plot": {
+  "w": 58,
+  "h": 56
+ },
+ "kn_pumpkin_giant": {
+  "w": 68,
+  "h": 87
+ },
+ "kn_pumpkin_overgrown": {
+  "w": 128,
+  "h": 110
+ },
+ "kn_kitchen_ruin": {
+  "w": 128,
+  "h": 135
+ },
+ "kn_kitchen": {
+  "w": 128,
+  "h": 147
+ },
+ "kn_muri_stall": {
+  "w": 120,
+  "h": 190
+ },
+ "kn_cane_press": {
+  "w": 74,
+  "h": 78
+ },
+ "kn_table_0": {
+  "w": 128,
+  "h": 92
+ },
+ "kn_table_1": {
+  "w": 128,
+  "h": 100
+ },
+ "kn_table_2": {
+  "w": 128,
+  "h": 100
+ },
+ "kn_table_3": {
+  "w": 128,
+  "h": 100
+ },
+ "kn_nest_0": {
+  "w": 60,
+  "h": 56
+ },
+ "kn_nest_1": {
+  "w": 66,
+  "h": 62
+ },
+ "kn_hen_coop": {
+  "w": 72,
+  "h": 63
+ },
+ "kn_stage_0": {
+  "w": 194,
+  "h": 97
+ },
+ "kn_stage_1": {
+  "w": 194,
+  "h": 76
+ },
+ "kn_stage_2": {
+  "w": 194,
+  "h": 142
+ },
+ "kn_stage_3": {
+  "w": 194,
+  "h": 142
+ },
+ "kn_stage_4": {
+  "w": 194,
+  "h": 152
+ },
+ "kn_stage_5": {
+  "w": 194,
+  "h": 152
+ },
+ "kn_stage_6": {
+  "w": 194,
+  "h": 152
+ },
+ "item_new_paddy": {
+  "w": 64,
+  "h": 64
+ },
+ "item_tools": {
+  "w": 64,
+  "h": 64
+ },
+ "item_coconut": {
+  "w": 64,
+  "h": 64
+ },
+ "item_sweet_potato": {
+  "w": 64,
+  "h": 64
+ },
+ "item_payesh": {
+  "w": 64,
+  "h": 64
+ },
+ "item_pitha": {
+  "w": 64,
+  "h": 64
+ },
+ "item_roast_alu": {
+  "w": 64,
+  "h": 64
+ },
+ "item_produce": {
+  "w": 64,
+  "h": 64
+ },
+ "item_fertilizer": {
+  "w": 64,
+  "h": 64
+ },
+ "item_straw": {
+  "w": 64,
+  "h": 64
+ },
+ "item_banana": {
+  "w": 64,
+  "h": 64
+ },
+ "item_harvest_lantern": {
+  "w": 64,
+  "h": 64
+ },
+ "item_sugarcane": {
+  "w": 64,
+  "h": 64
+ },
+ "item_cane_juice": {
+  "w": 64,
+  "h": 64
+ },
+ "item_chick": {
+  "w": 64,
+  "h": 64
+ },
+ "item_rice_pot": {
+  "w": 64,
+  "h": 64
+ },
+ "kn_banana_crate": {
+  "w": 56,
+  "h": 91
+ },
+ "kn_cane_clump": {
+  "w": 58,
+  "h": 83
+ }
+}

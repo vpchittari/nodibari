@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map Generator — Monsoon Trails</title>
+<style>
+  :root { --ink:#3b2a1e; --paper:#f6ead0; --line:#c99a46; }
+  body { margin:0; font:15px -apple-system, system-ui, sans-serif; color:var(--ink); background:#efe2c4; }
+  header { background:#45291a; color:#fff2d2; padding:12px 18px; font:700 20px Georgia, serif; }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:16px; padding:16px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--paper); border:2px solid var(--line); border-radius:14px; padding:12px 14px; margin-bottom:12px; }
+  h3 { font:700 16px Georgia, serif; margin:0 0 8px; }
+  label { display:block; margin:8px 0 4px; font-weight:600; }
+  select, input, textarea { width:100%; font:inherit; padding:6px 8px; border:2px solid var(--line); border-radius:8px; background:#fffaf0; box-sizing:border-box; }
+  textarea { font:12px/1.4 ui-monospace, monospace; min-height:260px; }
+  button { font:inherit; font-weight:700; padding:8px 14px; border-radius:10px; border:2px solid #9b6610; background:linear-gradient(#ffd866,#e8a21f); cursor:pointer; margin:6px 6px 0 0; }
+  button.plain { background:#fff6df; border-color:#9b7134; }
+  #view { overflow:auto; background:#1d140e; border-radius:14px; border:2px solid var(--line); max-height:80vh; }
+  canvas { display:block; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { text-align:left; padding:3px 4px; border-bottom:1px solid #e0c48c; }
+  .warn { color:#b3261e; }
+  .muted { color:#6b5340; font-size:13px; }
+  pre { font:11px/1.1 ui-monospace, monospace; background:#fffaf0; padding:8px; border-radius:8px; overflow:auto; max-height:300px; }
+</style>
+</head>
+<body>
+<header>Monsoon Trails — Map Generator</header>
+<main>
+  <section>
+    <div class="card">
+      <h3>1. Pick a chapter</h3>
+      <select id="chapter"></select>
+      <label for="seed">Seed (any text — change it for a new layout)</label>
+      <input id="seed">
+      <button id="go">Generate</button>
+      <button class="plain" id="rand">Random seed</button>
+      <p class="muted">The same brief + seed always gives the same map. When you like a layout, copy the seed into the chapter's <code>brief.seed</code>.</p>
+    </div>
+    <div class="card">
+      <h3>2. …or edit the brief</h3>
+      <p class="muted">This is the chapter's <code>brief</code> (zones, story objects, hidden items). Edit and press Generate to experiment. Biomes: <span id="biomes"></span></p>
+      <textarea id="brief" spellcheck="false"></textarea>
+    </div>
+    <div class="card">
+      <h3>3. Save it</h3>
+      <button id="dl">Download map.js</button>
+      <button class="plain" id="dlBrief">Download brief.json</button>
+      <p class="muted">To hand-edit a map: save <code>map.js</code> into the chapter's folder, then in <code>chapter.js</code> add <code>import map from './map.js';</code> and <code>map,</code> to the chapter. The game then uses your file instead of generating.</p>
+    </div>
+  </section>
+  <section>
+    <div class="card">
+      <h3>Preview</h3>
+      <label><input type="checkbox" id="showHidden" checked style="width:auto"> Show hidden items ($) and zone names</label>
+      <div id="view"><canvas id="cv"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Energy budget per zone</h3>
+      <table id="budget"></table>
+      <div id="warnings"></div>
+    </div>
+    <div class="card"><h3>Text preview</h3><pre id="ascii"></pre></div>
+  </section>
+</main>
+<script type="module">
+import { CHAPTERS, levelsOf, allMissions } from '../src/chapters/index.js';
+import { generateMap } from '../src/generator/generateMap.js';
+import { toModule, toAscii } from '../src/generator/exportMap.js';
+import { BIOMES } from '../src/generator/biomes/index.js';
+import { OBJECTS } from '../src/data/objects.js';
+import { tileSprite, TILES } from '../src/data/tiles.js';
+import { spriteUrl, spriteInfo } from '../src/assets/sprites.js';
+
+const $ = (id) => document.getElementById(id);
+// every level of every chapter that has a brief
+const playable = CHAPTERS.flatMap((c) => levelsOf(c).filter((l) => l.brief).map((l) => ({
+  id: `${c.id}:${l.id}`, ch: c, brief: l.brief, missions: allMissions(c),
+  label: (c.type === 'event' ? c.title : `Chapter ${c.number}: ${c.title}`) + (c.levels ? ` — ${l.name}` : ''),
+})));
+$('chapter').innerHTML = playable.map((c) => `<option value="${c.id}">${c.label}</option>`).join('');
+$('biomes').textContent = Object.keys(BIOMES).join(', ');
+let current = null;
+
+function loadChapter() {
+  const ch = playable.find((c) => c.id === $('chapter').value);
+  $('brief').value = JSON.stringify(ch.brief, null, 2);
+  $('seed').value = ch.brief.seed;
+  run();
+}
+
+const imgCache = new Map();
+function img(key) {
+  if (!imgCache.has(key)) { const i = new Image(); i.src = spriteUrl(key); imgCache.set(key, i); }
+  return imgCache.get(key);
+}
+const ready = (i) => i.complete ? Promise.resolve() : new Promise((r) => { i.onload = i.onerror = r; });
+
+async function run() {
+  const ch = playable.find((c) => c.id === $('chapter').value);
+  let brief;
+  try { brief = JSON.parse($('brief').value); } catch (e) { alert('Brief is not valid JSON: ' + e.message); return; }
+  brief.seed = $('seed').value;
+  let map;
+  try { map = generateMap(brief, ch.missions); } catch (e) { alert(e.message); return; }
+  current = { map, ch, brief };
+  $('ascii').textContent = toAscii(map);
+  const total = map.meta.budgets.reduce((s, b) => s + b.energy, 0);
+  $('budget').innerHTML = '<tr><th>Zone</th><th>Energy to clear</th><th>Target</th></tr>' +
+    map.meta.budgets.map((b) => `<tr><td>${b.zone}</td><td>${b.energy}</td><td>${b.target}</td></tr>`).join('') +
+    `<tr><th>Total</th><th>${total}</th><th></th></tr>`;
+  $('warnings').innerHTML = map.meta.warnings.map((w) => `<p class="warn">⚠ ${w}</p>`).join('');
+  await draw(map);
+}
+
+async function draw(map) {
+  const S = 24; // pixels per cell in the preview
+  const cv = $('cv');
+  cv.width = map.width * S; cv.height = map.height * S;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#1d140e'; g.fillRect(0, 0, cv.width, cv.height);
+  const keys = new Set();
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+    const t = map.tiles[y][x];
+    if (t === 'void') continue;
+    keys.add(t === 'wall' ? (map.tiles[y + 1]?.[x] && !['wall', 'void'].includes(map.tiles[y + 1][x]) ? 'wall_face' : 'wall_top') : tileSprite(t, x, y));
+  }
+  const objs = [...map.objects].sort((a, b) => a.y - b.y);
+  for (const o of objs) keys.add(spriteKey(o));
+  await Promise.all([...keys].map((k) => ready(img(k))));
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+    const t = map.tiles[y][x];
+    if (t === 'void') continue;
+    const k = t === 'wall' ? (map.tiles[y + 1]?.[x] && !['wall', 'void'].includes(map.tiles[y + 1][x]) ? 'wall_face' : 'wall_top') : tileSprite(t, x, y);
+    g.drawImage(img(k), x * S, y * S, S + 0.5, S + 0.5);
+  }
+  for (const o of objs) {
+    const k = spriteKey(o);
+    const info = spriteInfo(k);
+    const [w, h] = OBJECTS[o.type]?.size ?? [1, 1];
+    const sc = S / 64;
+    if (o.type === 'door') { g.drawImage(img(k), o.x * S, o.y * S, S, S); continue; }
+    const dw = info.w * sc, dh = info.h * sc;
+    g.drawImage(img(k), (o.x + w / 2) * S - dw / 2, (o.y + h) * S - dh, dw, dh);
+  }
+  if ($('showHidden').checked) {
+    g.font = 'bold 13px sans-serif'; g.textAlign = 'center';
+    for (const o of map.objects.filter((o) => o.hides)) {
+      g.fillStyle = 'rgba(242,182,50,0.9)'; g.beginPath(); g.arc((o.x + 0.5) * S, (o.y + 0.5) * S, 8, 0, 7); g.fill();
+      g.fillStyle = '#3b2a1e'; g.fillText('$', (o.x + 0.5) * S, (o.y + 0.5) * S + 5);
+    }
+    g.fillStyle = '#fff'; g.font = 'bold 14px Georgia'; g.textAlign = 'left';
+    for (const z of map.zones) { g.strokeStyle = '#000'; g.lineWidth = 3; g.strokeText(z.name, z.x * S + 4, z.y * S + 16); g.fillText(z.name, z.x * S + 4, z.y * S + 16); }
+    g.fillStyle = '#5fd35f'; g.beginPath(); g.arc((map.start.x + 0.5) * S, (map.start.y + 0.5) * S, 7, 0, 7); g.fill();
+  }
+}
+
+function spriteKey(o) {
+  if (o.type === 'door') return o.gate ? 'bound_fence' : o.orient === 'v' ? 'door_side_closed' : (o.lock ? 'door_locked' : 'door_closed');
+  return o.sprite ?? OBJECTS[o.type]?.sprite ?? o.type;
+}
+
+function download(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
+  a.download = name; a.click();
+}
+
+$('chapter').onchange = loadChapter;
+$('go').onclick = run;
+$('showHidden').onchange = () => current && draw(current.map);
+$('rand').onclick = () => { $('seed').value = Math.random().toString(36).slice(2, 8); run(); };
+$('dl').onclick = () => current && download('map.js', toModule(current.map, current.ch.id));
+$('dlBrief').onclick = () => current && download('brief.json', JSON.stringify({ ...current.brief, seed: $('seed').value }, null, 2));
+loadChapter();
+</script>
+</body>
+</html>

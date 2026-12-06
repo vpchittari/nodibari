@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprites — Monsoon Trails</title>
+<style>
+  body { margin:0; font:14px -apple-system, system-ui, sans-serif; color:#3b2a1e; background:#efe2c4; }
+  header { background:#45291a; color:#fff2d2; padding:12px 18px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  header b { font:700 20px Georgia, serif; }
+  input { font:inherit; padding:6px 10px; border-radius:8px; border:2px solid #c99a46; min-width:220px; }
+  p.help { padding:0 18px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; padding:16px; }
+  .s { background:#f6ead0; border:2px solid #c99a46; border-radius:12px; padding:8px; text-align:center; }
+  .s .pic { height:120px; display:grid; place-items:center; background:repeating-conic-gradient(#e6d6b3 0 25%, #f3e7cc 0 50%) 0 0/16px 16px; border-radius:8px; }
+  .s img { max-width:130px; max-height:116px; }
+  code { font-size:12px; word-break:break-all; user-select:all; }
+  .meta { color:#6b5340; font-size:12px; }
+  .tag { display:inline-block; background:#4f8a3b; color:#fff; border-radius:6px; padding:0 6px; font-size:11px; }
+</style>
+</head>
+<body>
+<header><b>Sprite catalogue</b><input id="q" placeholder="Filter, e.g. obj_ or chest"><span id="count"></span></header>
+<p class="help">Every sprite key in the game. To replace one with your own image, put a PNG in <code>assets/sprites/</code> and add a line to <code>src/assets/manifest.js</code> using the key shown (see <code>docs/ART_GUIDE.md</code>). Sizes are in logical pixels (1 map cell = 64).</p>
+<div class="grid" id="grid"></div>
+<script type="module">
+import { ART } from '../src/art/index.js';
+import { SPRITE_OVERRIDES } from '../src/assets/manifest.js';
+import { spriteUrl, spriteInfo } from '../src/assets/sprites.js';
+const keys = [...new Set([...Object.keys(ART), ...Object.keys(SPRITE_OVERRIDES)])].sort();
+const grid = document.getElementById('grid');
+function render() {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  const list = keys.filter((k) => k.includes(q));
+  document.getElementById('count').textContent = `${list.length} sprites`;
+  grid.innerHTML = '';
+  for (const k of list) {
+    const i = spriteInfo(k);
+    const el = document.createElement('div');
+    el.className = 's';
+    el.innerHTML = `<div class="pic"><img src="${spriteUrl(k)}" alt=""></div><code>${k}</code><div class="meta">${i.w} × ${i.h}${i.isFile ? ' <span class="tag">your PNG</span>' : ''}</div>`;
+    grid.append(el);
+  }
+}
+document.getElementById('q').oninput = render;
+render();
+</script>
+</body>
+</html>

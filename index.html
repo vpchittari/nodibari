@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Monsoon Trails</title>
+  <meta name="description" content="A click-to-play adventure set in 1890s Bengal.">
+  <!-- iPad: "Add to Home Screen" runs full-screen like an app -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Monsoon Trails">
+  <meta name="theme-color" content="#2b1d12">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/panels.css">
+</head>
+<body>
+  <div id="game"></div>
+
+  <!-- HTML interface layers on top of the game canvas -->
+  <div id="ui-hud"></div>
+  <div id="ui-dialogue"></div>
+  <div id="ui-modals"></div>
+  <div id="ui-fx"></div>
+  <div id="ui-toasts"></div>
+  <div id="ui-tooltip"></div>
+
+  <div id="loader">
+    <div class="loader-card">
+      <div class="loader-title">Monsoon Trails</div>
+      <div class="loader-sub">Dhaka, 1896</div>
+      <div class="bar"><i></i></div>
+    </div>
+  </div>
+
+  <noscript>Please enable JavaScript to play.</noscript>
+  <script>
+    if (location.protocol === 'file:') {
+      document.getElementById('loader').innerHTML =
+        '<div class="loader-card"><div class="loader-title">Almost there!</div>' +
+        '<p>Browsers can\'t run this game straight from a file.<br>On a Mac, double-click <b>start-mac.command</b> in this folder,<br>or see README.md → "Playing on your Mac".</p></div>';
+    }
+  </script>
+  <script src="lib/phaser.min.js"></script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

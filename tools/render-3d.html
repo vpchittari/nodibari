@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D to Sprite — Monsoon Trails</title>
+<script type="importmap">{ "imports": { "three": "../lib/three/three.module.min.js" } }</script>
+<style>
+  body { margin:0; font:14px -apple-system, system-ui, sans-serif; color:#3b2a1e; background:#efe2c4; }
+  header { background:#45291a; color:#fff2d2; padding:12px 18px; font:700 20px Georgia, serif; }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:16px; padding:16px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background:#f6ead0; border:2px solid #c99a46; border-radius:14px; padding:12px 14px; margin-bottom:12px; }
+  h3 { font:700 16px Georgia, serif; margin:0 0 8px; }
+  label { display:block; margin:8px 0 3px; font-weight:600; }
+  input, select { width:100%; box-sizing:border-box; font:inherit; padding:6px 8px; border:2px solid #c99a46; border-radius:8px; background:#fffaf0; }
+  button { font:inherit; font-weight:700; padding:7px 12px; border-radius:10px; border:2px solid #9b6610; background:linear-gradient(#ffd866,#e8a21f); cursor:pointer; margin:6px 6px 0 0; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+  .s { background:#fffaf0; border:2px solid #e0c48c; border-radius:10px; padding:6px; text-align:center; }
+  .pic { height:130px; display:grid; place-items:center; background:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="%2390b860"/><rect width="32" height="32" fill="%2384ad56"/><rect x="32" y="32" width="32" height="32" fill="%2384ad56"/></svg>'); border-radius:8px; }
+  .pic img { max-width:140px; max-height:126px; }
+  code { font-size:11px; word-break:break-all; user-select:all; }
+  .muted { color:#6b5340; font-size:12px; }
+  #preview { min-height:200px; display:grid; place-items:center; }
+</style>
+</head>
+<body>
+<header>3D model → game sprite</header>
+<main>
+  <section>
+    <div class="card">
+      <h3>Your own model</h3>
+      <p class="muted">Pick a .glb file (Kenney packs: <code>Models/GLB format</code>). It's drawn from the game's camera angle at the size you choose. 1 map cell = 64 px.</p>
+      <input type="file" id="file" accept=".glb">
+      <label>Sprite key (name)</label><input id="key" value="kn_my_object">
+      <label>Fit by</label>
+      <select id="fit"><option value="width">width (px)</option><option value="height">height (px)</option><option value="icon">inventory icon (64×64)</option></select>
+      <label>Size (px)</label><input id="size" type="number" value="64">
+      <label>Turn (degrees)</label><input id="turn" type="number" value="0">
+      <label>Tint (optional, e.g. #ffd9a8)</label><input id="tint" value="">
+      <button id="render">Render</button>
+      <div id="preview"></div>
+      <button id="save" disabled>Download PNG</button>
+      <p class="muted" id="line"></p>
+      <p class="muted">Then put the PNG in <code>assets/kenney/</code> and add the line above to <code>src/assets/manifest-kenney.js</code>.</p>
+    </div>
+  </section>
+  <section>
+    <div class="card">
+      <h3>Sprites used by the game (tools/kenney-sprites.js)</h3>
+      <button id="all">Render previews</button>
+      <div class="grid" id="grid"></div>
+    </div>
+  </section>
+</main>
+<script type="module">
+import { renderSprite, measureModel } from './render3d.js';
+window.measureModel = measureModel;
+import { KENNEY_SPRITES } from './kenney-sprites.js';
+window.renderSprite = renderSprite;
+window.KENNEY_SPRITES = KENNEY_SPRITES;
+window.ready3d = true;
+
+const $ = (id) => document.getElementById(id);
+let last = null;
+
+$('render').onclick = async () => {
+  const f = $('file').files[0];
+  if (!f) { alert('Choose a .glb file first'); return; }
+  const url = URL.createObjectURL(f);
+  const fit = $('fit').value, size = Number($('size').value);
+  const spec = { parts: [{ model: url, tint: $('tint').value || undefined }], turn: Number($('turn').value) };
+  if (fit === 'icon') spec.icon = true; else spec[fit] = size;
+  const r = await renderSprite(spec);
+  last = r;
+  $('preview').innerHTML = '';
+  const img = new Image(); img.src = r.canvas.toDataURL(); img.style.maxWidth = '100%';
+  $('preview').append(img);
+  $('save').disabled = false;
+  $('line').textContent = `${$('key').value}: { path: 'assets/kenney/${$('key').value}.png', w: ${r.w}, h: ${r.h} },`;
+};
+$('save').onclick = () => {
+  const a = document.createElement('a');
+  a.href = last.canvas.toDataURL('image/png'); a.download = $('key').value + '.png'; a.click();
+};
+$('all').onclick = async () => {
+  $('grid').innerHTML = '';
+  for (const [k, spec] of Object.entries(KENNEY_SPRITES)) {
+    try {
+      const r = await renderSprite(spec);
+      const el = document.createElement('div'); el.className = 's';
+      el.innerHTML = `<div class="pic"><img src="${r.canvas.toDataURL()}"></div><code>${k}</code><div class="muted">${r.w}×${r.h}</div>`;
+      $('grid').append(el);
+    } catch (e) { console.error(k, e); }
+  }
+};
+</script>
+</body>
+</html>
