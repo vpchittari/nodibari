@@ -3,7 +3,8 @@
 // tap the energy bar: eat food, see the refill timer.
 // =============================================================
 
-import { h, icon, clear } from '../dom.js';
+import { h, icon, clear, countdown, liveRefresh } from '../dom.js';
+import { state } from '../../core/state.js';
 import { openModal } from '../modal.js';
 import * as energy from '../../systems/energy.js';
 import { listByCategory } from '../../systems/inventory.js';
@@ -14,8 +15,8 @@ import { play } from '../../core/audio.js';
 export function openEnergy({ needed } = {}) {
   const body = h('div', { class: 'energy-panel' });
   const m = openModal({ title: needed ? 'Not enough energy' : 'Energy', body, headerIcon: 'item_energy' });
-  const timer = setInterval(render, 1000);
-  m.closed.then(() => clearInterval(timer));
+  const sig = () => JSON.stringify([energy.current(), energy.max(), state.inventory]);
+  m.closed.then(liveRefresh(body, sig, render));
 
   function render() {
     const foods = listByCategory('food').sort((a, b) => a.def.energy - b.def.energy);
@@ -24,7 +25,7 @@ export function openEnergy({ needed } = {}) {
       h('div', { class: 'energy-big' }, icon('item_energy', 44), h('b', {}, `${energy.current()} / ${energy.max()}`)),
       h('p', { class: 'muted' }, energy.current() >= energy.max()
         ? 'Full! Food can take you above the maximum.'
-        : `+1 every ${BALANCE.energy.regenSeconds}s — full in ${formatDuration(energy.secondsToFull())}`),
+        : h('span', {}, `+1 every ${BALANCE.energy.regenSeconds}s — `, countdown(Date.now() + energy.secondsToFull() * 1000, 'full now', 'full in '))),
       h('h4', {}, 'Eat something'),
       foods.length
         ? h('div', { class: 'item-grid' }, foods.map(({ id, qty, def }) => h('div', { class: 'item-card' },

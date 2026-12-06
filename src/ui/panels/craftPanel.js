@@ -6,7 +6,8 @@
 // state:   the station's saved state (uses state.cr)
 // =============================================================
 
-import { h, icon, clear } from '../dom.js';
+import { h, icon, clear, countdown, liveRefresh } from '../dom.js';
+import { state as gameState } from '../../core/state.js';
 import { openModal } from '../modal.js';
 import { costList } from './buildingPanel.js';
 import * as inventory from '../../systems/inventory.js';
@@ -21,8 +22,9 @@ export function openCraft({ title, icon: iconKey, recipes, state, onChange }) {
   return new Promise((resolve) => {
     const body = h('div', { class: 'kitchen' });
     const m = openModal({ title, body, className: 'wide', headerIcon: iconKey, onClose: resolve });
-    const timer = setInterval(render, 1000);
-    m.closed.then(() => clearInterval(timer));
+    // redraw only when something changes (not every second), so taps are never lost
+    const sig = () => JSON.stringify([state.cr?.recipe, state.cr && state.cr.endsAt <= Date.now(), gameState.inventory]);
+    m.closed.then(liveRefresh(body, sig, render));
 
     function collect() {
       const r = recipes.find((x) => x.id === state.cr.recipe);
@@ -41,7 +43,7 @@ export function openCraft({ title, icon: iconKey, recipes, state, onChange }) {
         const out = Object.keys(r.gives)[0];
         const left = Math.max(0, (state.cr.endsAt - Date.now()) / 1000);
         body.append(h('div', { class: 'stove-slot' }, icon(itemIcon(out), 52),
-          h('div', {}, h('b', {}, itemName(out)), h('div', { class: 'muted' }, left > 0 ? `Ready in ${formatDuration(left)}` : 'Ready!')),
+          h('div', {}, h('b', {}, itemName(out)), h('div', { class: 'muted' }, countdown(state.cr.endsAt, 'Ready!', 'Ready in '))),
           left > 0
             ? h('button', { class: 'btn small', onclick: () => {
               const cost = Math.max(1, Math.ceil(left / BALANCE.pearlSkipSeconds));

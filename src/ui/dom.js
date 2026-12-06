@@ -51,3 +51,34 @@ export function centerOf(el) {
   const r = el.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
+
+/**
+ * A live countdown label. Panels call tickCountdowns(root) every second
+ * instead of rebuilding themselves (rebuilding would swallow taps).
+ */
+export function countdown(endsAt, doneText = 'Ready!', prefix = '') {
+  return h('span', { class: 'cd', 'data-ends': String(endsAt), 'data-done': doneText, 'data-prefix': prefix });
+}
+
+import { formatDuration as _fmt } from '../core/time.js';
+export function tickCountdowns(root) {
+  root.querySelectorAll('.cd').forEach((el) => {
+    const left = (Number(el.dataset.ends) - Date.now()) / 1000;
+    el.textContent = left > 0 ? `${el.dataset.prefix}${_fmt(left)}` : el.dataset.done;
+  });
+}
+
+/**
+ * Re-render a panel only when `signature()` changes; otherwise just tick
+ * the countdowns. Returns a stop function.
+ */
+export function liveRefresh(root, signature, render) {
+  let last = signature();
+  tickCountdowns(root);
+  const t = setInterval(() => {
+    const s = signature();
+    if (s !== last) { last = s; render(); }
+    tickCountdowns(root);
+  }, 1000);
+  return () => clearInterval(t);
+}

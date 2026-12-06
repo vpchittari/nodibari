@@ -3,7 +3,8 @@
 // Restore / upgrade, collect production, open kitchen / shop.
 // =============================================================
 
-import { h, icon, clear } from '../dom.js';
+import { h, icon, clear, countdown, liveRefresh } from '../dom.js';
+import { state } from '../../core/state.js';
 import { openModal } from '../modal.js';
 import { BUILDINGS } from '../../data/buildings.js';
 import * as buildings from '../../systems/buildings.js';
@@ -29,8 +30,8 @@ export function openBuilding(id, { onChange } = {}) {
   const def = BUILDINGS[id];
   const body = h('div', { class: 'building-panel' });
   const m = openModal({ title: `${def.name}`, body, className: 'wide' });
-  const timer = setInterval(render, 1000);
-  m.closed.then(() => clearInterval(timer));
+  const sig = () => { const p = buildings.isRestored(id) ? buildings.production(id) : null; return JSON.stringify([buildings.level(id), p?.batches, state.inventory, state.wallet, state.player.level]); };
+  m.closed.then(liveRefresh(body, sig, render));
 
   function render() {
     clear(body);
@@ -52,7 +53,7 @@ export function openBuilding(id, { onChange } = {}) {
           icon(itemIcon(p.item), 48),
           h('div', {},
             h('b', {}, `${p.ready} ${itemName(p.item)} ready`),
-            h('div', { class: 'muted' }, p.full ? 'Storage full — collect it!' : `Next batch in ${formatDuration(p.toNext)} (stores ${p.capacity})`)),
+            h('div', { class: 'muted' }, p.full ? 'Storage full — collect it!' : h('span', {}, countdown(Date.now() + p.toNext * 1000, 'any moment', 'Next batch in '), ` (stores ${p.capacity})`))),
           h('button', { class: 'btn primary', disabled: p.batches <= 0, onclick: () => {
             buildings.collect(id); play('item'); onChange?.(); render();
           } }, 'Collect')));

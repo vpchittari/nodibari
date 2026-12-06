@@ -2,7 +2,8 @@
 // ui/panels/kitchenPanel.js — cook food for energy.
 // =============================================================
 
-import { h, icon, clear } from '../dom.js';
+import { h, icon, clear, countdown, liveRefresh } from '../dom.js';
+import { state } from '../../core/state.js';
 import { openModal } from '../modal.js';
 import { RECIPES } from '../../data/recipes.js';
 import { ITEMS } from '../../data/items.js';
@@ -14,8 +15,8 @@ import { costList } from './buildingPanel.js';
 export function openKitchen() {
   const body = h('div', { class: 'kitchen' });
   const m = openModal({ title: 'Rannaghor — Kitchen', body, className: 'wide', headerIcon: 'item_cha' });
-  const timer = setInterval(render, 1000);
-  m.closed.then(() => clearInterval(timer));
+  const sig = () => JSON.stringify([buildings.cooking().map((c) => [c.recipe, c.left <= 0]), state.inventory, state.wallet.pearls]);
+  m.closed.then(liveRefresh(body, sig, render));
 
   function render() {
     clear(body);
@@ -26,7 +27,7 @@ export function openKitchen() {
       cooks.length ? cooks.map((c, i) => {
         const food = ITEMS[RECIPES[c.recipe].food];
         return h('div', { class: 'stove-slot' }, icon(food.icon, 48),
-          h('div', {}, h('b', {}, food.name), h('div', { class: 'muted' }, c.left > 0 ? formatDuration(c.left) : 'Ready!')),
+          h('div', {}, h('b', {}, food.name), h('div', { class: 'muted' }, countdown(c.endsAt))),
           c.left > 0
             ? h('button', { class: 'btn small', onclick: () => { buildings.skipCooking(i); render(); } }, `Finish ${buildings.skipCost(c.left)} `, icon('item_pearl', 18))
             : null);
