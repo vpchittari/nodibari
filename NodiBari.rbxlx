@@ -11,7 +11,7 @@
       <float name="ClockTime">13.5</float>
       <float name="EnvironmentDiffuseScale">0.4</float>
       <float name="EnvironmentSpecularScale">0.2</float>
-      <bool name="GlobalShadows">true</bool>
+      <bool name="GlobalShadows">false</bool>
       <Color3 name="OutdoorAmbient">
         <R>0.6</R>
         <G>0.56</G>
@@ -8316,22 +8316,25 @@ function Main.start(player: Player)
 	end)
 	sessions[player] = s
 	wire(s)
-	player.CharacterAdded:Connect(function(char)
-		task.wait(0.2)
+	local function setup(char)
 		local hum = char:WaitForChild("Humanoid", 5)
 		if hum then
 			hum.WalkSpeed = 16
-			hum.JumpPower = 0
+			hum.UseJumpPower = false
+			hum.JumpHeight = 0
 		end
+	end
+	player.CharacterAdded:Connect(function(char)
+		setup(char)
 		if s.scene then
+			task.wait(0.1)
 			s.scene:placeCharacter()
 		end
 	end)
-	if not player.Character then
-		player:LoadCharacterAsync()
-	end
-	player.CharacterAdded:Wait()
-	task.wait(0.5)
+	-- the character loads by itself (Players.CharacterAutoLoads)
+	local char = player.Character or player.CharacterAdded:Wait()
+	setup(char)
+	task.wait(0.3)
 	Scenes.resume(s)
 	s:changed()
 end
@@ -8370,6 +8373,7 @@ input.OnServerEvent:Connect(function(player, kind, a, b)
 	elseif kind == "tapCell" and type(a) == "number" and type(b) == "number" then
 		s.scene:tapCell(a, b)
 	elseif kind == "walkDone" then
+		s.walkArrived = b ~= false
 		s.walkDone = a
 	end
 end)
@@ -8396,6 +8400,9 @@ task.spawn(function()
 		for player, s in sessions do
 			if os.clock() % 1 < 0.25 then
 				Energy.tick(s)
+			end
+			if s.scene then
+				s.scene:syncCell() -- follows keyboard (WASD) movement
 			end
 			if s.dirty then
 				s.dirty = false
@@ -8662,8 +8669,8 @@ function ChapterScene.load(s, chapterId: string, levelId: string?, loadLevel)
 		if z and not table.find(ls.zonesSeen, z.id) then
 			table.insert(ls.zonesSeen, z.id)
 			s:emit("banner", z.name, "")
+			s:changed()
 		end
-		s:changed()
 	end
 
 	scene.onTravel = function(to)
@@ -8904,7 +8911,6 @@ function HomeScene.load(s)
 	})
 	scene.onAvatarCell = function(c)
 		s.data.home.avatar = { x = c.x, y = c.y }
-		s:changed()
 	end
 	scene.onBuilding = function(obj)
 		local def = BuildingsData[obj.id]
@@ -9018,6 +9024,13 @@ function Npc.create(npcId: string): Model?
 		return nil
 	end
 	model.Name = "npc_" .. npcId
+	-- pivot at the feet, facing the camera (+Z), like every other model
+	local root = model.PrimaryPart
+	if root then
+		local cf, size = model:GetBoundingBox()
+		local feet = CFrame.new(cf.Position - Vector3.new(0, size.Y / 2, 0)) * CFrame.Angles(0, math.pi, 0)
+		root.PivotOffset = root.CFrame:ToObjectSpace(feet)
+	end
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	if hum then
 		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
@@ -9070,6 +9083,7 @@ return Npc
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local CollectionService = game:GetService("CollectionService")
 local Shared = ReplicatedStorage.Shared
 local Settings = require(Shared.Config.Settings)
 local Tiles = require(Shared.Data.Tiles)
@@ -9146,6 +9160,12 @@ function Renderer:buildFloor()
 			if t.water then
 				workspace.Terrain:FillBlock(CFrame.new(pos + Vector3.new(0, -2.5, 0)), Vector3.new(C, 2, C), Enum.Material.Mud)
 				workspace.Terrain:FillBlock(CFrame.new(pos + Vector3.new(0, -0.75, 0)), Vector3.new(C, 1.5, C), Enum.Material.Water)
+				-- hidden deck: only reachable where a bridge makes the cell walkable
+				local deck = Instance.new("Part")
+				deck.Anchored, deck.Transparency, deck.CanQuery, deck.CastShadow = true, 1, false, false
+				deck.Size = Vector3.new(C, 1, C)
+				deck.Position = pos + Vector3.new(0, -0.5, 0)
+				deck.Parent = self.Ground
 				continue
 			end
 			local p = Instance.new("Part")
@@ -9203,25 +9223,58 @@ function Renderer:createObject(obj, key: string?)
 		self:setVisible(obj, false)
 	end
 	if obj.def.animal then
-		self:hop(model)
+		CollectionService:AddTag(model, "Hop") -- animated by the client
 	end
 	return model
 end
 
-function Renderer:hop(model)
-	local root = model.PrimaryPart
-	if not root then
-		return
+-- Invisible blocks on every cell you can't walk on (clutter, walls,
+-- water, closed doors, the map edge), so keyboard movement follows the
+-- same rules as tapping. Updated after every change to the map.
+function Renderer:updateColliders()
+	local w = self.world
+	if not self.Colliders then
+		self.Colliders = Instance.new("Folder")
+		self.Colliders.Name = "Colliders"
+		self.Colliders.Parent = self.root
+		self.colliders = {}
 	end
-	task.spawn(function()
-		local base = model:GetPivot()
-		local t = math.random() * 3
-		while model.Parent do
-			t += 0.05
-			model:PivotTo(base * CFrame.new(0, math.abs(math.sin(t * 3)) * 0.3, 0))
-			task.wait(0.05)
+	local function block(x, y)
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.Transparency = 1
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Size = Vector3.new(C, 12, C)
+		p.Position = Renderer.cellCenter(x, y) + Vector3.new(0, 6, 0)
+		p.Parent = self.Colliders
+		return p
+	end
+	if not self.edgeDone then
+		self.edgeDone = true
+		for x = -1, w.w do
+			block(x, -1)
+			block(x, w.h)
 		end
-	end)
+		for y = 0, w.h - 1 do
+			block(-1, y)
+			block(w.w, y)
+		end
+	end
+	for y = 0, w.h - 1 do
+		for x = 0, w.w - 1 do
+			local k = w:key(x, y)
+			local blocked = not w:isWalkable(x, y)
+			local cur = self.colliders[k]
+			if blocked and not cur then
+				self.colliders[k] = block(x, y)
+			elseif cur and not blocked then
+				cur:Destroy()
+				self.colliders[k] = nil
+			end
+		end
+	end
 end
 
 function Renderer:updateInteract(obj)
@@ -9492,6 +9545,36 @@ function Scene:cellCenter(x, y): Vector3
 	return Renderer.cellCenter(x, y)
 end
 
+-- The cell the player's character is standing on right now.
+function Scene:charCell()
+	local char = self.s.player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
+	local p = root.Position
+	return { x = math.floor(p.X / C), y = math.floor(p.Z / C) }
+end
+
+-- Take the character's real position as Nila's cell (she may have
+-- walked there with the keyboard).
+function Scene:updateCellFromCharacter()
+	local c = self:charCell()
+	if not c or (c.x == self.cell.x and c.y == self.cell.y) or not self.world:isWalkable(c.x, c.y) then
+		return
+	end
+	self.cell = c
+	if self.onAvatarCell then
+		self.onAvatarCell(c)
+	end
+end
+
+function Scene:syncCell()
+	if not self.busy and not self.destroyed then
+		self:updateCellFromCharacter()
+	end
+end
+
 function Scene:placeCharacter()
 	local char = self.s.player.Character
 	if char and char.PrimaryPart then
@@ -9552,6 +9635,7 @@ end
 
 -- Recompute what's reachable, lift mist, update markers.
 function Scene:refresh(opts)
+	self.renderer:updateColliders()
 	self.world:computeReach(self.cell.x, self.cell.y)
 	local fresh = self.world:updateReveal()
 	if #fresh > 0 then
@@ -9631,6 +9715,8 @@ function Scene:tapCell(x: number, y: number)
 	if self.busy or not self.world:isReachable(x, y) then
 		return
 	end
+	self:updateCellFromCharacter()
+	self.world:computeReach(self.cell.x, self.cell.y)
 	self.busy = true
 	task.spawn(function()
 		self:walk(self.world:pathToCell(x, y))
@@ -9651,10 +9737,14 @@ function Scene:processQueue()
 		while self.queue[1] and not self.destroyed do
 			local obj = self.queue[1]
 			if table.find(self.world.objects, obj) then
+				self:updateCellFromCharacter()
 				self.world:computeReach(self.cell.x, self.cell.y)
 				local path = self.world:pathTo(obj)
 				if path then
-					self:walk(path)
+					if not self:walk(path) then
+						table.clear(self.queue) -- the player took over with the keyboard
+						break
+					end
 					self.world:computeReach(self.cell.x, self.cell.y)
 					local ok, err = pcall(Interactions.run, self, obj)
 					if not ok then
@@ -9672,9 +9762,10 @@ function Scene:processQueue()
 end
 
 -- Walk along cells; the client animates it and says when it's done.
-function Scene:walk(path)
+-- Returns false if the player cancelled it (by moving with the keyboard).
+function Scene:walk(path): boolean
 	if not path or #path == 0 or self.destroyed then
-		return
+		return not self.destroyed
 	end
 	self.walkSeq += 1
 	local token = self.walkSeq
@@ -9688,6 +9779,10 @@ function Scene:walk(path)
 	while self.s.walkDone ~= token and os.clock() < deadline and not self.destroyed do
 		task.wait(0.05)
 	end
+	if self.s.walkDone == token and not self.s.walkArrived then
+		self:updateCellFromCharacter()
+		return false
+	end
 	local last = path[#path]
 	self.cell = { x = last.x, y = last.y }
 	if self.s.walkDone ~= token then
@@ -9696,6 +9791,7 @@ function Scene:walk(path)
 	if self.onAvatarCell then
 		self.onAvatarCell(self.cell)
 	end
+	return true
 end
 
 -- Progress bar over the object while Nila works on it.
@@ -9875,7 +9971,7 @@ return Scenes
       <string name="Name">StarterPlayer</string>
       <float name="CameraMaxZoomDistance">400</float>
       <token name="DevComputerCameraMovementMode">1</token>
-      <token name="DevComputerMovementMode">3</token>
+      <token name="DevComputerMovementMode">1</token>
       <token name="DevTouchMovementMode">5</token>
     </Properties>
     <Item class="StarterPlayerScripts" referent="71">
@@ -9888,15 +9984,16 @@ return Scenes
           <string name="Source"><![CDATA[-- Client entry point: camera, tap input, walking and the interface.
 --   Camera2D  the fake-2D camera (drag to pan, pinch/scroll to zoom)
 --   Input     taps -> the server; drags -> the camera
---   Walker    walks your avatar along paths from the server
+--   Walker    walks your avatar along paths from the server; WASD / arrows
+--             move you yourself (and cancel an auto-walk)
 --   UI/       HUD, dialogue, panels, puzzles, decorate mode
 
-local Players = game:GetService("Players")
 local StarterGui = game:GetService("StarterGui")
 
 local Camera2D = require(script.Camera2D)
 local Input = require(script.Input)
 local UI = require(script.UI)
+local Walker = require(script.Walker)
 
 -- Hide Roblox's default backpack, player list and health bar.
 pcall(function()
@@ -9905,20 +10002,40 @@ pcall(function()
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 end)
 
--- No keyboard/joystick movement: you move by tapping.
-local function lockControls()
-	local ok, controls = pcall(function()
-		return require(Players.LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule")):GetControls()
-	end)
-	if ok and controls then
-		controls:Disable()
+-- Animals bob up and down (done here so the server doesn't send every frame).
+local function startHopping()
+	local CollectionService = game:GetService("CollectionService")
+	local RunService = game:GetService("RunService")
+	local hops = {}
+	local function add(m)
+		if m:IsA("Model") then
+			hops[m] = { base = m:GetPivot(), t = math.random() * 3 }
+		end
 	end
+	CollectionService:GetInstanceAddedSignal("Hop"):Connect(add)
+	CollectionService:GetInstanceRemovedSignal("Hop"):Connect(function(m)
+		hops[m] = nil
+	end)
+	for _, m in CollectionService:GetTagged("Hop") do
+		add(m)
+	end
+	RunService.Heartbeat:Connect(function(dt)
+		for m, h in hops do
+			if m.Parent then
+				h.t += dt
+				m:PivotTo(h.base * CFrame.new(0, math.abs(math.sin(h.t * 3)) * 0.3, 0))
+			else
+				hops[m] = nil
+			end
+		end
+	end)
 end
 
 UI.start()
 Camera2D.start()
 Input.start()
-task.spawn(lockControls)
+Walker.start()
+startHopping()
 ]]></string>
         </Properties>
         <Item class="ModuleScript" referent="73">
@@ -10035,6 +10152,43 @@ return Camera2D
           </Properties>
         </Item>
         <Item class="ModuleScript" referent="74">
+          <Properties>
+            <string name="Name">Controls</string>
+            <string name="Source"><![CDATA[-- Turns Roblox's keyboard movement (WASD / arrow keys) on and off.
+-- It's off while Nila auto-walks to something you tapped.
+
+local Players = game:GetService("Players")
+
+local Controls = {}
+local ctl = nil
+
+local function get()
+	if ctl == nil then
+		local ok, res = pcall(function()
+			local pm = Players.LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule", 10)
+			return require(pm):GetControls()
+		end)
+		ctl = if ok and res then res else false
+	end
+	return ctl or nil
+end
+
+function Controls.enable(on: boolean)
+	local c = get()
+	if c then
+		if on then
+			c:Enable()
+		else
+			c:Disable()
+		end
+	end
+end
+
+return Controls
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="75">
           <Properties>
             <string name="Name">Input</string>
             <string name="Source"><![CDATA[-- Turns taps and clicks into game input. A short tap selects what's
@@ -10176,7 +10330,7 @@ return Input
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="75">
+        <Item class="ModuleScript" referent="76">
           <Properties>
             <string name="Name">Net</string>
             <string name="Source"><![CDATA[-- Talking to the server.
@@ -10208,7 +10362,7 @@ return Net
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="76">
+        <Item class="ModuleScript" referent="77">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[-- The latest snapshot from the server (save data + derived values),
@@ -10256,7 +10410,7 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="77">
+        <Item class="ModuleScript" referent="78">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[-- Builds the interface and connects it to messages from the server.
@@ -10404,7 +10558,7 @@ end
 return UI
 ]]></string>
           </Properties>
-          <Item class="ModuleScript" referent="78">
+          <Item class="ModuleScript" referent="79">
             <Properties>
               <string name="Name">Decorate</string>
               <string name="Source"><![CDATA[-- Decorate mode (home only): drag a decoration from the tray onto the
@@ -10553,7 +10707,7 @@ return Decorate
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="79">
+          <Item class="ModuleScript" referent="80">
             <Properties>
               <string name="Name">Dialogue</string>
               <string name="Source"><![CDATA[-- Story dialogue: a box at the bottom with the speaker's name, a
@@ -10719,7 +10873,7 @@ return Dialogue
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="80">
+          <Item class="ModuleScript" referent="81">
             <Properties>
               <string name="Name">Feedback</string>
               <string name="Source"><![CDATA[-- Little bits of feedback: toasts, floating numbers, reward icons that
@@ -10861,7 +11015,7 @@ return Feedback
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="81">
+          <Item class="ModuleScript" referent="82">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[-- The always-on screen: level & XP, energy, taka, pearls, the quest
@@ -11064,7 +11218,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="82">
+          <Item class="ModuleScript" referent="83">
             <Properties>
               <string name="Name">Kit</string>
               <string name="Source"><![CDATA[-- Small helpers for building the interface in code.
@@ -11120,7 +11274,7 @@ function Kit.grid(cell: UDim2, gap: number?)
 	return Kit.new("UIGridLayout", { CellSize = cell, CellPadding = UDim2.fromOffset(gap or 8, gap or 8), SortOrder = Enum.SortOrder.LayoutOrder })
 end
 
-function Kit.label(text: string, props)
+function Kit.label(text: string, props, children)
 	local p = {
 		Text = text,
 		BackgroundTransparency = 1,
@@ -11135,7 +11289,7 @@ function Kit.label(text: string, props)
 	for k, v in props or {} do
 		p[k] = v
 	end
-	return Kit.new("TextLabel", p)
+	return Kit.new("TextLabel", p, children)
 end
 
 function Kit.button(text: string, onClick, props)
@@ -11244,7 +11398,7 @@ return Kit
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="83">
+          <Item class="ModuleScript" referent="84">
             <Properties>
               <string name="Name">Modal</string>
               <string name="Source"><![CDATA[-- One thing at a time in the middle of the screen: dialogues, popups
@@ -11449,11 +11603,11 @@ return Modal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="Folder" referent="84">
+          <Item class="Folder" referent="85">
             <Properties>
               <string name="Name">Panels</string>
             </Properties>
-            <Item class="ModuleScript" referent="85">
+            <Item class="ModuleScript" referent="86">
               <Properties>
                 <string name="Name">Bag</string>
                 <string name="Source"><![CDATA[-- The bag: everything you carry, food to eat, things to sell, and treasure collections.
@@ -11552,7 +11706,7 @@ end
 ]]></string>
               </Properties>
             </Item>
-            <Item class="ModuleScript" referent="86">
+            <Item class="ModuleScript" referent="87">
               <Properties>
                 <string name="Name">Book</string>
                 <string name="Source"><![CDATA[-- Reading a book (e.g. the Basak Chronicle), one page at a time.
@@ -11614,7 +11768,7 @@ end
 ]]></string>
               </Properties>
             </Item>
-            <Item class="ModuleScript" referent="87">
+            <Item class="ModuleScript" referent="88">
               <Properties>
                 <string name="Name">Building</string>
                 <string name="Source"><![CDATA[-- A home building: restore / upgrade it, collect what it makes, or
@@ -11752,7 +11906,7 @@ end
 ]]></string>
               </Properties>
             </Item>
-            <Item class="ModuleScript" referent="88">
+            <Item class="ModuleScript" referent="89">
               <Properties>
                 <string name="Name">Craft</string>
                 <string name="Source"><![CDATA[-- A crafting station in a chapter (e.g. the festival kitchen).
@@ -11825,7 +11979,7 @@ end
 ]]></string>
               </Properties>
             </Item>
-            <Item class="ModuleScript" referent="89">
+            <Item class="ModuleScript" referent="90">
               <Properties>
                 <string name="Name">Energy</string>
                 <string name="Source"><![CDATA[-- Out of energy? Eat something, or wait for it to come back.
@@ -11883,7 +12037,7 @@ end
 ]]></string>
               </Properties>
             </Item>
-            <Item class="ModuleScript" referent="90">
+            <Item class="ModuleScript" referent="91">
               <Properties>
                 <string name="Name">Journey</string>
                 <string name="Source"><![CDATA[-- The journey map: chapters and festival events along the rivers of Bengal.
@@ -11927,7 +12081,7 @@ end
 ]]></string>
               </Properties>
             </Item>
-            <Item class="ModuleScript" referent="91">
+            <Item class="ModuleScript" referent="92">
               <Properties>
                 <string name="Name">Market</string>
                 <string name="Source"><![CDATA[-- The haat (market): buy decorations and ingredients.
@@ -11989,7 +12143,7 @@ end
 ]]></string>
               </Properties>
             </Item>
-            <Item class="ModuleScript" referent="92">
+            <Item class="ModuleScript" referent="93">
               <Properties>
                 <string name="Name">Popups</string>
                 <string name="Source"><![CDATA[-- Popups the server asks for: celebrations, loot, prompts, new quests.
@@ -12077,7 +12231,7 @@ return Popups
 ]]></string>
               </Properties>
             </Item>
-            <Item class="ModuleScript" referent="93">
+            <Item class="ModuleScript" referent="94">
               <Properties>
                 <string name="Name">Project</string>
                 <string name="Source"><![CDATA[-- Staged projects: build something step by step (the festival stage,
@@ -12135,7 +12289,7 @@ end
 ]]></string>
               </Properties>
             </Item>
-            <Item class="ModuleScript" referent="94">
+            <Item class="ModuleScript" referent="95">
               <Properties>
                 <string name="Name">Quests</string>
                 <string name="Source"><![CDATA[-- All active quests with their goals and rewards.
@@ -12199,7 +12353,7 @@ end
 ]]></string>
               </Properties>
             </Item>
-            <Item class="ModuleScript" referent="95">
+            <Item class="ModuleScript" referent="96">
               <Properties>
                 <string name="Name">Settings</string>
                 <string name="Source"><![CDATA[-- Settings: help, start over, and test buttons (Studio only).
@@ -12248,7 +12402,7 @@ end
 ]]></string>
               </Properties>
             </Item>
-            <Item class="ModuleScript" referent="96">
+            <Item class="ModuleScript" referent="97">
               <Properties>
                 <string name="Name">Util</string>
                 <string name="Source"><![CDATA[-- Shared bits for panels.
@@ -12305,11 +12459,11 @@ return U
               </Properties>
             </Item>
           </Item>
-          <Item class="Folder" referent="97">
+          <Item class="Folder" referent="98">
             <Properties>
               <string name="Name">Puzzles</string>
             </Properties>
-            <Item class="ModuleScript" referent="98">
+            <Item class="ModuleScript" referent="99">
               <Properties>
                 <string name="Name">Drag</string>
                 <string name="Source"><![CDATA[-- Drag-and-drop for GUI objects (mouse and touch).
@@ -12383,7 +12537,7 @@ return Drag
 ]]></string>
               </Properties>
             </Item>
-            <Item class="ModuleScript" referent="99">
+            <Item class="ModuleScript" referent="100">
               <Properties>
                 <string name="Name">Sequence</string>
                 <string name="Source"><![CDATA[-- "Sequence" puzzle: drag the pieces into the right order (swap by
@@ -12502,7 +12656,7 @@ end
 ]]></string>
               </Properties>
             </Item>
-            <Item class="ModuleScript" referent="100">
+            <Item class="ModuleScript" referent="101">
               <Properties>
                 <string name="Name">Sort</string>
                 <string name="Source"><![CDATA[-- "Sort" puzzle: drag each thing into the bin where it belongs.
@@ -12580,7 +12734,7 @@ end
               </Properties>
             </Item>
           </Item>
-          <Item class="ModuleScript" referent="101">
+          <Item class="ModuleScript" referent="102">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[-- Colours and fonts for the interface (warm parchment and teak).
@@ -12608,39 +12762,70 @@ return {
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="102">
+        <Item class="ModuleScript" referent="103">
           <Properties>
             <string name="Name">Walker</string>
             <string name="Source"><![CDATA[-- Walks the player's own character along the path the server sends
--- (cell centres), then tells the server it arrived.
+-- (cell centres), then tells the server it arrived. Pressing a movement
+-- key (WASD / arrows) cancels the walk and hands control back to you.
 
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Settings = require(ReplicatedStorage.Shared.Config.Settings)
 local Net = require(script.Parent.Net)
+local Controls = require(script.Parent.Controls)
+local Camera2D = require(script.Parent.Camera2D)
 
-local Walker = { token = 0 }
+local Walker = { token = 0, walking = false }
+
+local MOVE_KEYS = {
+	[Enum.KeyCode.W] = true,
+	[Enum.KeyCode.A] = true,
+	[Enum.KeyCode.S] = true,
+	[Enum.KeyCode.D] = true,
+	[Enum.KeyCode.Up] = true,
+	[Enum.KeyCode.Down] = true,
+	[Enum.KeyCode.Left] = true,
+	[Enum.KeyCode.Right] = true,
+}
+
+local function humanoid()
+	local char = Players.LocalPlayer.Character
+	return char and char:FindFirstChildOfClass("Humanoid"), char and char:FindFirstChild("HumanoidRootPart")
+end
+
+local function finish(token: number, arrived: boolean)
+	if Walker.token ~= token or not Walker.walking then
+		return
+	end
+	Walker.walking = false
+	Controls.enable(true)
+	Net.send("walkDone", token, arrived)
+end
 
 function Walker.walk(token: number, points: { Vector3 })
 	Walker.token = token
-	local char = Players.LocalPlayer.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum, root = humanoid()
 	if not hum or not root then
-		Net.send("walkDone", token)
+		Net.send("walkDone", token, true)
 		return
 	end
-	-- speed so one cell takes Settings.walkSeconds
+	Walker.walking = true
+	Controls.enable(false)
 	hum.WalkSpeed = Settings.cell / Settings.walkSeconds
 	task.spawn(function()
 		for _, p in points do
-			if Walker.token ~= token then
+			if Walker.token ~= token or not Walker.walking then
 				return
 			end
 			local goal = Vector3.new(p.X, root.Position.Y, p.Z)
 			hum:MoveTo(goal)
 			local t0 = os.clock()
 			while (Vector3.new(root.Position.X, 0, root.Position.Z) - Vector3.new(p.X, 0, p.Z)).Magnitude > 0.8 do
+				if Walker.token ~= token or not Walker.walking then
+					return
+				end
 				if os.clock() - t0 > Settings.walkSeconds * 4 + 0.5 then
 					root.CFrame = CFrame.new(goal) * (root.CFrame - root.Position) -- stuck: hop to it
 					break
@@ -12648,10 +12833,35 @@ function Walker.walk(token: number, points: { Vector3 })
 				task.wait()
 			end
 		end
-		if Walker.token == token then
-			Net.send("walkDone", token)
+		finish(token, true)
+	end)
+end
+
+function Walker.start()
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed or not MOVE_KEYS[input.KeyCode] then
+			return
+		end
+		Camera2D.follow = true
+		if Walker.walking then
+			local hum, root = humanoid()
+			if hum and root then
+				hum:MoveTo(root.Position) -- stop where we are
+			end
+			finish(Walker.token, false)
 		end
 	end)
+	-- keyboard movement speed (tap-walking sets its own)
+	local function onChar(char)
+		local hum = char:WaitForChild("Humanoid", 10)
+		if hum then
+			hum.WalkSpeed = Settings.cell / Settings.walkSeconds
+		end
+	end
+	Players.LocalPlayer.CharacterAdded:Connect(onChar)
+	if Players.LocalPlayer.Character then
+		task.spawn(onChar, Players.LocalPlayer.Character)
+	end
 end
 
 return Walker
@@ -12661,11 +12871,12 @@ return Walker
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="103">
+  <Item class="Workspace" referent="104">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="Gravity">196.2</float>
       <bool name="NeedsPivotMigration">false</bool>
+      <bool name="StreamingEnabled">false</bool>
     </Properties>
   </Item>
 </roblox>

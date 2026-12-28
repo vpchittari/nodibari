@@ -4,6 +4,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local CollectionService = game:GetService("CollectionService")
 local Shared = ReplicatedStorage.Shared
 local Settings = require(Shared.Config.Settings)
 local Tiles = require(Shared.Data.Tiles)
@@ -80,6 +81,12 @@ function Renderer:buildFloor()
 			if t.water then
 				workspace.Terrain:FillBlock(CFrame.new(pos + Vector3.new(0, -2.5, 0)), Vector3.new(C, 2, C), Enum.Material.Mud)
 				workspace.Terrain:FillBlock(CFrame.new(pos + Vector3.new(0, -0.75, 0)), Vector3.new(C, 1.5, C), Enum.Material.Water)
+				-- hidden deck: only reachable where a bridge makes the cell walkable
+				local deck = Instance.new("Part")
+				deck.Anchored, deck.Transparency, deck.CanQuery, deck.CastShadow = true, 1, false, false
+				deck.Size = Vector3.new(C, 1, C)
+				deck.Position = pos + Vector3.new(0, -0.5, 0)
+				deck.Parent = self.Ground
 				continue
 			end
 			local p = Instance.new("Part")
@@ -137,25 +144,58 @@ function Renderer:createObject(obj, key: string?)
 		self:setVisible(obj, false)
 	end
 	if obj.def.animal then
-		self:hop(model)
+		CollectionService:AddTag(model, "Hop") -- animated by the client
 	end
 	return model
 end
 
-function Renderer:hop(model)
-	local root = model.PrimaryPart
-	if not root then
-		return
+-- Invisible blocks on every cell you can't walk on (clutter, walls,
+-- water, closed doors, the map edge), so keyboard movement follows the
+-- same rules as tapping. Updated after every change to the map.
+function Renderer:updateColliders()
+	local w = self.world
+	if not self.Colliders then
+		self.Colliders = Instance.new("Folder")
+		self.Colliders.Name = "Colliders"
+		self.Colliders.Parent = self.root
+		self.colliders = {}
 	end
-	task.spawn(function()
-		local base = model:GetPivot()
-		local t = math.random() * 3
-		while model.Parent do
-			t += 0.05
-			model:PivotTo(base * CFrame.new(0, math.abs(math.sin(t * 3)) * 0.3, 0))
-			task.wait(0.05)
+	local function block(x, y)
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.Transparency = 1
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Size = Vector3.new(C, 12, C)
+		p.Position = Renderer.cellCenter(x, y) + Vector3.new(0, 6, 0)
+		p.Parent = self.Colliders
+		return p
+	end
+	if not self.edgeDone then
+		self.edgeDone = true
+		for x = -1, w.w do
+			block(x, -1)
+			block(x, w.h)
 		end
-	end)
+		for y = 0, w.h - 1 do
+			block(-1, y)
+			block(w.w, y)
+		end
+	end
+	for y = 0, w.h - 1 do
+		for x = 0, w.w - 1 do
+			local k = w:key(x, y)
+			local blocked = not w:isWalkable(x, y)
+			local cur = self.colliders[k]
+			if blocked and not cur then
+				self.colliders[k] = block(x, y)
+			elseif cur and not blocked then
+				cur:Destroy()
+				self.colliders[k] = nil
+			end
+		end
+	end
 end
 
 function Renderer:updateInteract(obj)

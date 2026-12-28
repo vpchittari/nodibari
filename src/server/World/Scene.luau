@@ -64,6 +64,36 @@ function Scene:cellCenter(x, y): Vector3
 	return Renderer.cellCenter(x, y)
 end
 
+-- The cell the player's character is standing on right now.
+function Scene:charCell()
+	local char = self.s.player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
+	local p = root.Position
+	return { x = math.floor(p.X / C), y = math.floor(p.Z / C) }
+end
+
+-- Take the character's real position as Nila's cell (she may have
+-- walked there with the keyboard).
+function Scene:updateCellFromCharacter()
+	local c = self:charCell()
+	if not c or (c.x == self.cell.x and c.y == self.cell.y) or not self.world:isWalkable(c.x, c.y) then
+		return
+	end
+	self.cell = c
+	if self.onAvatarCell then
+		self.onAvatarCell(c)
+	end
+end
+
+function Scene:syncCell()
+	if not self.busy and not self.destroyed then
+		self:updateCellFromCharacter()
+	end
+end
+
 function Scene:placeCharacter()
 	local char = self.s.player.Character
 	if char and char.PrimaryPart then
@@ -124,6 +154,7 @@ end
 
 -- Recompute what's reachable, lift mist, update markers.
 function Scene:refresh(opts)
+	self.renderer:updateColliders()
 	self.world:computeReach(self.cell.x, self.cell.y)
 	local fresh = self.world:updateReveal()
 	if #fresh > 0 then
@@ -203,6 +234,8 @@ function Scene:tapCell(x: number, y: number)
 	if self.busy or not self.world:isReachable(x, y) then
 		return
 	end
+	self:updateCellFromCharacter()
+	self.world:computeReach(self.cell.x, self.cell.y)
 	self.busy = true
 	task.spawn(function()
 		self:walk(self.world:pathToCell(x, y))
@@ -223,10 +256,14 @@ function Scene:processQueue()
 		while self.queue[1] and not self.destroyed do
 			local obj = self.queue[1]
 			if table.find(self.world.objects, obj) then
+				self:updateCellFromCharacter()
 				self.world:computeReach(self.cell.x, self.cell.y)
 				local path = self.world:pathTo(obj)
 				if path then
-					self:walk(path)
+					if not self:walk(path) then
+						table.clear(self.queue) -- the player took over with the keyboard
+						break
+					end
 					self.world:computeReach(self.cell.x, self.cell.y)
 					local ok, err = pcall(Interactions.run, self, obj)
 					if not ok then
@@ -244,9 +281,10 @@ function Scene:processQueue()
 end
 
 -- Walk along cells; the client animates it and says when it's done.
-function Scene:walk(path)
+-- Returns false if the player cancelled it (by moving with the keyboard).
+function Scene:walk(path): boolean
 	if not path or #path == 0 or self.destroyed then
-		return
+		return not self.destroyed
 	end
 	self.walkSeq += 1
 	local token = self.walkSeq
@@ -260,6 +298,10 @@ function Scene:walk(path)
 	while self.s.walkDone ~= token and os.clock() < deadline and not self.destroyed do
 		task.wait(0.05)
 	end
+	if self.s.walkDone == token and not self.s.walkArrived then
+		self:updateCellFromCharacter()
+		return false
+	end
 	local last = path[#path]
 	self.cell = { x = last.x, y = last.y }
 	if self.s.walkDone ~= token then
@@ -268,6 +310,7 @@ function Scene:walk(path)
 	if self.onAvatarCell then
 		self.onAvatarCell(self.cell)
 	end
+	return true
 end
 
 -- Progress bar over the object while Nila works on it.

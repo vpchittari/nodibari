@@ -51,7 +51,7 @@ function Kit.grid(cell: UDim2, gap: number?)
 	return Kit.new("UIGridLayout", { CellSize = cell, CellPadding = UDim2.fromOffset(gap or 8, gap or 8), SortOrder = Enum.SortOrder.LayoutOrder })
 end
 
-function Kit.label(text: string, props)
+function Kit.label(text: string, props, children)
 	local p = {
 		Text = text,
 		BackgroundTransparency = 1,
@@ -66,7 +66,7 @@ function Kit.label(text: string, props)
 	for k, v in props or {} do
 		p[k] = v
 	end
-	return Kit.new("TextLabel", p)
+	return Kit.new("TextLabel", p, children)
 end
 
 function Kit.button(text: string, onClick, props)

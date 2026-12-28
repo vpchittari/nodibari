@@ -139,8 +139,8 @@ function ChapterScene.load(s, chapterId: string, levelId: string?, loadLevel)
 		if z and not table.find(ls.zonesSeen, z.id) then
 			table.insert(ls.zonesSeen, z.id)
 			s:emit("banner", z.name, "")
+			s:changed()
 		end
-		s:changed()
 	end
 
 	scene.onTravel = function(to)

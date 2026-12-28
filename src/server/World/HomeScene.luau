@@ -124,7 +124,6 @@ function HomeScene.load(s)
 	})
 	scene.onAvatarCell = function(c)
 		s.data.home.avatar = { x = c.x, y = c.y }
-		s:changed()
 	end
 	scene.onBuilding = function(obj)
 		local def = BuildingsData[obj.id]

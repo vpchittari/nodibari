@@ -46,22 +46,25 @@ function Main.start(player: Player)
 	end)
 	sessions[player] = s
 	wire(s)
-	player.CharacterAdded:Connect(function(char)
-		task.wait(0.2)
+	local function setup(char)
 		local hum = char:WaitForChild("Humanoid", 5)
 		if hum then
 			hum.WalkSpeed = 16
-			hum.JumpPower = 0
+			hum.UseJumpPower = false
+			hum.JumpHeight = 0
 		end
+	end
+	player.CharacterAdded:Connect(function(char)
+		setup(char)
 		if s.scene then
+			task.wait(0.1)
 			s.scene:placeCharacter()
 		end
 	end)
-	if not player.Character then
-		player:LoadCharacterAsync()
-	end
-	player.CharacterAdded:Wait()
-	task.wait(0.5)
+	-- the character loads by itself (Players.CharacterAutoLoads)
+	local char = player.Character or player.CharacterAdded:Wait()
+	setup(char)
+	task.wait(0.3)
 	Scenes.resume(s)
 	s:changed()
 end
@@ -100,6 +103,7 @@ input.OnServerEvent:Connect(function(player, kind, a, b)
 	elseif kind == "tapCell" and type(a) == "number" and type(b) == "number" then
 		s.scene:tapCell(a, b)
 	elseif kind == "walkDone" then
+		s.walkArrived = b ~= false
 		s.walkDone = a
 	end
 end)
@@ -126,6 +130,9 @@ task.spawn(function()
 		for player, s in sessions do
 			if os.clock() % 1 < 0.25 then
 				Energy.tick(s)
+			end
+			if s.scene then
+				s.scene:syncCell() -- follows keyboard (WASD) movement
 			end
 			if s.dirty then
 				s.dirty = false

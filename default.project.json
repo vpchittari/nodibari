@@ -3,7 +3,9 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Shared": { "$path": "src/shared" },
+      "Shared": {
+        "$path": "src/shared"
+      },
       "Assets": {
         "$className": "Folder",
         "README": {
@@ -15,33 +17,46 @@
       }
     },
     "ServerScriptService": {
-      "Server": { "$path": "src/server" }
+      "Server": {
+        "$path": "src/server"
+      }
     },
     "StarterPlayer": {
       "$properties": {
-        "DevComputerMovementMode": "Scriptable",
+        "DevComputerMovementMode": "KeyboardMouse",
         "DevTouchMovementMode": "Scriptable",
         "DevComputerCameraMovementMode": "Classic",
         "CameraMaxZoomDistance": 400
       },
       "StarterPlayerScripts": {
-        "Client": { "$path": "src/client" }
+        "Client": {
+          "$path": "src/client"
+        }
       }
     },
     "Lighting": {
       "$properties": {
-        "Ambient": [0.55, 0.5, 0.45],
-        "OutdoorAmbient": [0.6, 0.56, 0.5],
+        "Ambient": [
+          0.55,
+          0.5,
+          0.45
+        ],
+        "OutdoorAmbient": [
+          0.6,
+          0.56,
+          0.5
+        ],
         "Brightness": 2.2,
         "ClockTime": 13.5,
-        "GlobalShadows": true,
+        "GlobalShadows": false,
         "EnvironmentDiffuseScale": 0.4,
         "EnvironmentSpecularScale": 0.2
       }
     },
     "Workspace": {
       "$properties": {
-        "Gravity": 196.2
+        "Gravity": 196.2,
+        "StreamingEnabled": false
       }
     },
     "Players": {

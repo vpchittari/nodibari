@@ -39,6 +39,13 @@ function Npc.create(npcId: string): Model?
 		return nil
 	end
 	model.Name = "npc_" .. npcId
+	-- pivot at the feet, facing the camera (+Z), like every other model
+	local root = model.PrimaryPart
+	if root then
+		local cf, size = model:GetBoundingBox()
+		local feet = CFrame.new(cf.Position - Vector3.new(0, size.Y / 2, 0)) * CFrame.Angles(0, math.pi, 0)
+		root.PivotOffset = root.CFrame:ToObjectSpace(feet)
+	end
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	if hum then
 		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
