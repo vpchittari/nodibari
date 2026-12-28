@@ -1,0 +1,53 @@
+{
+  "name": "NodiBari",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "Assets": {
+        "$className": "Folder",
+        "README": {
+          "$className": "StringValue",
+          "$properties": {
+            "Value": "Put a Model here named like a visual key (e.g. obj_crates, bld_kitchen, npc_karim) to replace the built-in blocky model. See docs/ASSETS.md."
+          }
+        }
+      }
+    },
+    "ServerScriptService": {
+      "Server": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "DevComputerMovementMode": "Scriptable",
+        "DevTouchMovementMode": "Scriptable",
+        "DevComputerCameraMovementMode": "Classic",
+        "CameraMaxZoomDistance": 400
+      },
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" }
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Ambient": [0.55, 0.5, 0.45],
+        "OutdoorAmbient": [0.6, 0.56, 0.5],
+        "Brightness": 2.2,
+        "ClockTime": 13.5,
+        "GlobalShadows": true,
+        "EnvironmentDiffuseScale": 0.4,
+        "EnvironmentSpecularScale": 0.2
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "Gravity": 196.2
+      }
+    },
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": true
+      }
+    }
+  }
+}
