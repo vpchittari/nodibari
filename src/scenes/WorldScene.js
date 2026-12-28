@@ -118,7 +118,11 @@ export class WorldScene extends Phaser.Scene {
       if (solid) hits.push({ o, inCell, depth: s.depth });
     }
     hits.sort((a, b) => (b.inCell - a.inCell) || (b.depth - a.depth));
-    return hits[0]?.o ?? null;
+    if (hits[0]) return hits[0].o;
+    // nothing under the finger: use whatever stands on that square
+    // (makes low things like gates, pits and pots easy to tap)
+    const o = this.world.objectAt(cx, cy);
+    return o && o.interact !== 'none' && o.sprite && o.sprite.alpha >= 0.5 ? o : null;
   }
 
   handleTap(wx, wy) {
@@ -231,6 +235,14 @@ export class WorldScene extends Phaser.Scene {
       for (let x = zone.x; x < zone.x + zone.w; x++) {
         const o = this.world.objectAt(x, y);
         if ((!o || o === zone) && !(this.avatar.cell.x === x && this.avatar.cell.y === y)) free.push({ x, y });
+      }
+    }
+    // full? use the nearest free spot right next to the zone
+    if (!free.length) {
+      for (let y = zone.y - 1; y <= zone.y + zone.h; y++) {
+        for (let x = zone.x - 1; x <= zone.x + zone.w; x++) {
+          if (this.world.isWalkable(x, y) && !this.world.objectAt(x, y) && !(this.avatar.cell.x === x && this.avatar.cell.y === y)) free.push({ x, y });
+        }
       }
     }
     if (!free.length) { toast('No room left here'); return; }

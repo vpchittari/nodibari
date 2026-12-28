@@ -66,7 +66,7 @@ export const OBJECTS = {
   nb_rice_pot: { name: 'Pot of New Rice', sprite: 'kn_rice_pot', interact: 'carry', target: 'gate_area', tags: ['pot'], verb: 'Pick up' },
   nb_chick:    { name: 'Lost Chick', sprite: 'kn_chick', interact: 'carry', target: 'nest_area', tags: ['chick'], verb: 'Pick up', animal: true,
     lock: { mission: 'n10', text: 'Find their mother first' } },
-  nb_dropzone: { name: 'Put it here', sprite: 'fx_dropzone', size: [2, 2], interact: 'dropzone', flat: true, blocks: false, stretch: true, verb: 'Put down' },
+  nb_dropzone: { name: 'Put it here', sprite: 'fx_dropzone', size: [3, 2], interact: 'dropzone', flat: true, blocks: false, stretch: true, verb: 'Put down' },
   nb_signpost: { name: 'Fallen Signpost', sprite: 'kn_signpost_broken', repairedSprite: 'kn_signpost', interact: 'repair', cost: 10, tags: ['signpost'], verb: 'Set up' },
   nb_pit:      { name: 'Muddy Pit', sprite: 'kn_pit', repairedSprite: null, interact: 'repair', cost: 15, tags: ['pit'], flat: true, verb: 'Fill' },
   nb_rubbish:  { name: 'Rubbish Heap', sprite: 'kn_rubbish', interact: 'clear', cost: 11, tags: ['rubbish'], drops: 'nb_clutter', verb: 'Clear' },
